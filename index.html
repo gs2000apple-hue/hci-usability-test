@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    body {
+      margin: 0;
+      height: 100vh;
+
+      display: flex;
+      justify-content: center;
+      align-items: center;
+
+      background-color: #111;
+      color: white;
+      font-family: Arial, sans-serif;
+    }
+
+    /* Main column */
+    #experiment {
+      width: min(560px, 92vw);
+      text-align: center;
+
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    h1 {
+      margin: 10px 0 6px;
+      font-size: 42px;
+    }
+
+    /* Instructions panel */
+    #instructions {
+      width: 100%;
+      max-width: 520px;
+      background: #1b1b1b;
+      padding: 14px 16px;
+      border-radius: 10px;
+      opacity: 0.95;
+    }
+
+    #instructions p {
+      margin: 0 0 10px;
+      font-weight: 700;
+    }
+
+    #instructions ul {
+      list-style: none;
+      padding-left: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      align-items: center; /* keeps lines centered */
+    }
+
+    /* button rows */
+    .controls-row {
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      margin: 0;
+      padding: 10px 16px;
+      font-size: 16px;
+    }
+
+    #uiA, #uiB {
+      min-width: 84px;
+    }
+
+    #startBtn {
+      min-width: 140px;
+    }
+
+    #uiLabel {
+      margin: 0;
+      font-weight: 700;
+      opacity: 0.9;
+    }
+
+    #output {
+      margin: 0;
+      font-weight: 700;
+      opacity: 0.9;
+    }
+
+    h3 {
+      margin: 8px 0 0;
+      font-size: 22px;
+    }
+
+    /* Results list: aligned + not cursed */
+    #results {
+      width: 100%;
+      max-width: 520px;
+      margin: 0;
+      padding-left: 0;
+      list-style: none; /* no bullets */
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      align-items: stretch;
+      text-align: left;
+    }
+
+    #results li {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 10px;
+      padding: 10px 12px;
+      opacity: 0.95;
+    }
+
+    /* Comparison block */
+    #comparison {
+      width: 100%;
+      max-width: 520px;
+      margin: 0;
+      padding: 10px 12px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 10px;
+      font-weight: 800;
+      opacity: 0.95;
+    }
+
+    /* IMPORTANT: floating target */
+    #targetBtn {
+      position: absolute;
+      display: none;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="experiment">
+    <h1>Reaction Time Test</h1>
+
+    <div id="instructions">
+      <p>Instructions:</p>
+      <ul>
+        <li>Select UI A or UI B.</li>
+        <li>Press <strong>Start Test</strong>.</li>
+        <li>Wait until <strong>GO!</strong> appears.</li>
+        <li>Click the target as fast as possible.</li>
+        <li>Complete both UI A and UI B to see the comparison.</li>
+      </ul>
+    </div>
+
+    <div class="controls-row">
+      <button id="uiA">UI A</button>
+      <button id="uiB">UI B</button>
+    </div>
+
+    <p id="uiLabel">Active UI: A</p>
+
+    <div class="controls-row">
+      <button id="startBtn">Start Test</button>
+    </div>
+
+    <!-- floating target (JS shows + positions it) -->
+    <button id="targetBtn">CLICK</button>
+
+    <p id="output"></p>
+
+    <h3>Results</h3>
+    <ul id="results"></ul>
+
+    <h3>Comparison</h3>
+    <p id="comparison"></p>
+  </div>
+
+  <script>
+    let startTime = 0;
+    let trial = 1;
+    const maxTrials = 5;
+
+    let positions = [];
+    let positionsLocked = false;
+    let doneA = false;
+    let doneB = false;
+
+    let ready = false;
+
+    let ui = "A";
+    let timesA = [];
+    let timesB = [];
+    let times = [];
+
+    let run = 1;
+    let summaryA = null;
+    let summaryB = null;
+
+    function applyUI() {
+      const target = document.getElementById("targetBtn");
+
+      if (ui === "A") {
+        target.style.padding = "6px 10px";
+        target.style.fontSize = "12px";
+        target.style.backgroundColor = "gray";
+      } else {
+        target.style.padding = "16px 26px";
+        target.style.fontSize = "20px";
+        target.style.backgroundColor = "limegreen";
+      }
+
+      document.getElementById("uiLabel").textContent = "Active UI: " + ui;
+    }
+
+    function generatePositions() {
+      positions = [];
+      for (let i = 0; i < maxTrials; i++) {
+        const maxX = window.innerWidth - 120;
+        const maxY = window.innerHeight - 60;
+        positions.push({
+          x: Math.random() * maxX,
+          y: Math.random() * maxY
+        });
+      }
+    }
+
+    function startTrial() {
+      ready = false;
+      startTime = 0;
+
+      document.getElementById("targetBtn").style.display = "none";
+      document.getElementById("output").textContent = `Wait... (Trial ${trial}/${maxTrials})`;
+
+      const delay = Math.random() * 2000 + 1000;
+
+      setTimeout(function () {
+        const target = document.getElementById("targetBtn");
+        const pos = positions[trial - 1];
+
+        target.style.left = pos.x + "px";
+        target.style.top = pos.y + "px";
+
+        target.style.display = "inline-block";
+        ready = true;
+        startTime = Date.now();
+        document.getElementById("output").textContent = "GO!";
+      }, delay);
+    } // ✅ startTrial korrekt geschlossen
+
+    // UI toggle buttons
+    document.getElementById("uiA").addEventListener("click", function () {
+      ui = "A";
+      applyUI();
+    });
+
+    document.getElementById("uiB").addEventListener("click", function () {
+      ui = "B";
+      applyUI();
+    });
+
+    // Start test
+    document.getElementById("startBtn").addEventListener("click", function () {
+      trial = 1;
+      startTime = 0;
+
+      if (ui === "A") {
+        timesA = [];
+        times = timesA;
+      } else {
+        timesB = [];
+        times = timesB;
+      }
+
+      applyUI();
+
+      if (!positionsLocked) {
+        generatePositions();
+        positionsLocked = true;
+      }
+
+      startTrial();
+    });
+
+    // Target click (measure)
+    document.getElementById("targetBtn").addEventListener("click", function () {
+      if (!ready) return;
+
+      ready = false;
+      document.getElementById("targetBtn").style.display = "none";
+
+      const endTime = Date.now();
+      const duration = (endTime - startTime) / 1000;
+
+      times.push(duration);
+
+      document.getElementById("output").textContent =
+        `Time (UI ${ui}, Trial ${trial}/${maxTrials}): ${duration.toFixed(2)}s`;
+
+      if (trial < maxTrials) {
+        trial++;
+        setTimeout(startTrial, 700);
+     } else {
+  // ---- Stats ----
+  let sum = 0;
+  for (let i = 0; i < times.length; i++) sum += times[i];
+  const average = sum / times.length;
+
+  const best = Math.min(...times);
+  const worst = Math.max(...times);
+
+  const sorted = [...times].sort(function (a, b) { return a - b; });
+  const middle = Math.floor(sorted.length / 2);
+  const median = (sorted.length % 2 === 0)
+    ? (sorted[middle - 1] + sorted[middle]) / 2
+    : sorted[middle];
+
+  // Output summary
+  document.getElementById("output").textContent =
+    `Done ✅ (UI ${ui}) — Avg: ${average.toFixed(2)}s | ` +
+    `Best: ${best.toFixed(2)}s | Worst: ${worst.toFixed(2)}s | ` +
+    `Median: ${median.toFixed(2)}s`;
+
+  // ✅ Run in Results speichern (das hattest du verloren)
+  const runLi = document.createElement("li");
+  runLi.textContent =
+    `Run ${run} — UI ${ui} — Avg: ${average.toFixed(2)}s | ` +
+    `Best: ${best.toFixed(2)}s | Worst: ${worst.toFixed(2)}s | ` +
+    `Median: ${median.toFixed(2)}s`;
+  document.getElementById("results").appendChild(runLi);
+
+  // ✅ Summary speichern (nur Avg reicht für % Vergleich)
+  const summary = { average };
+  if (ui === "A") summaryA = summary;
+  if (ui === "B") summaryB = summary;
+
+  // ✅ Comparison erst, wenn beide vorhanden sind
+  if (summaryA && summaryB) {
+    const diff = summaryA.average - summaryB.average;
+    const percent = (diff / summaryA.average) * 100;
+    const fasterUI = diff > 0 ? "B" : "A";
+
+    document.getElementById("comparison").textContent =
+      `The reaction time on UI ${fasterUI} was ${Math.abs(percent).toFixed(1)}% faster`;
+
+    // reset for next pair
+    summaryA = null;
+    summaryB = null;
+  }
+
+  // Pair completion logic (A and B must both finish before new positions)
+  if (ui === "A") doneA = true;
+  if (ui === "B") doneB = true;
+
+  if (doneA && doneB) {
+    positionsLocked = false;
+    doneA = false;
+    doneB = false;
+  }
+
+  run++;
+  document.getElementById("targetBtn").style.display = "none";
+}
+    });
+
+    document.getElementById("targetBtn").style.display = "none";
+    applyUI();
+  </script>
+</body>
+</html>
